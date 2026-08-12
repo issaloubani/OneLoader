@@ -5,6 +5,9 @@ async function _start_game() {
         "js/libs/pixi.js",
         "js/libs/pixi-tilemap.js",
         "js/libs/pixi-picture.js",
+        // Part of the stock RPG Maker MV library set and shipped with the game, but absent
+        // from this list. Graphics._createFPSMeter uses the FPSMeter global it defines.
+        "js/libs/fpsmeter.js",
         "js/libs/lz-string.js",
         "js/libs/iphone-inline-video.browser.js",
         "js/rpg_core.js",
@@ -48,16 +51,51 @@ async function _start_game() {
             await p;
         }
     }
+    let pluginScriptLoads = [];
+
     for (let script of scripts) {
         $oneLoaderGui.inc();
         $oneLoaderGui.setHt("This may take up to 25 seconds", true);
         await rafResolve();
+
+        /*
+         * main.js calls PluginManager.setup, which appends one <script> per plugin. In an
+         * ordinary boot the browser's load event does not fire until those have executed, so
+         * every plugin is in place before SceneManager.run. Invoking window.onload() by hand
+         * throws that guarantee away: SceneManager.initialize then runs against a stock
+         * engine with none of the game's overrides applied. Record each plugin script as it
+         * is queued so the boot can wait for them below.
+         */
+        if (script === "js/main.js" && window.PluginManager && PluginManager.loadScript) {
+            const _oneloader_loadScript = PluginManager.loadScript;
+            PluginManager.loadScript = function (name) {
+                _oneloader_loadScript.call(this, name);
+                const el = document.body.lastChild;
+                if (el && el.tagName === "SCRIPT") {
+                    pluginScriptLoads.push(new Promise(resolve => {
+                        el.addEventListener("load", resolve);
+                        el.addEventListener("error", resolve); // a broken plugin must not stall the boot
+                    }));
+                }
+            };
+        }
+
         let s = document.createElement("script");
         s.src = script;
         document.body.appendChild(s);
         await new Promise(resolve => {
             s.onload = resolve;
         })
+    }
+
+    if (pluginScriptLoads.length > 0) {
+        $oneLoaderGui.setHt("Waiting for " + pluginScriptLoads.length + " plugin scripts");
+        window._logLine("Waiting for " + pluginScriptLoads.length + " plugin scripts to execute");
+        await Promise.race([
+            Promise.all(pluginScriptLoads),
+            new Promise(resolve => setTimeout(resolve, 60000)) // never hang the boot outright
+        ]);
+        window._logLine("Plugin scripts settled");
     }
 
     await $modLoader.$runScripts("pre_window_onload", {});
