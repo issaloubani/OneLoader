@@ -1,5 +1,8 @@
 const crypto = require('crypto');
-if (window.nw.App.argv[0] !== "test")
+// Only the Steam build is encrypted. Playtest and non-Steam builds keep plaintext assets,
+// so they get the pass-through implementation below instead of an AES layer keyed on a
+// Steam launch argument they were never given.
+if (window.$ONELOADER_CONFIG.INSTALL_TYPE === "steam")
 {
     window._modloader_encryption = new (class Encryption {
         constructor() {
@@ -85,7 +88,7 @@ if (window.nw.App.argv[0] !== "test")
         }
     })();
 } else {
-    console.log("Loading fallback encryption system for test mode");
+    console.log("Loading pass-through encryption system for a plaintext install");
     window._modloader_encryption = new (class BSEncryption {
         decrypt(buffer) { return buffer; }
         encrypt(buffer) { return buffer; }

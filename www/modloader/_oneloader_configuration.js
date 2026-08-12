@@ -1,18 +1,39 @@
-if (window.nw.App.argv[0] !== "test") {
-    console.log("Loading basic oneloader configuration.");
-    const MAX_MANIFEST_VERSION = 1;
-    const ID_BLACKLIST = ["gomori"];
-    const EXTENSION_RULES = {
-        "png": { "encrypt": "rpgmaker", "target_extension": "rpgmvp", "raw": ["img/system/window.png", "img/system/loading.png"]  },
-        "ogg": { "encrypt": "rpgmaker", "target_extension": "rpgmvo" }
-    };
+/*
+ * Which injection targets and which encryption layer are correct depends on how the copy of
+ * the game was distributed:
+ *
+ *   steam     - assets are AES encrypted and renamed (data/System.KEL, js/plugins/*.OMORI).
+ *   plaintext - any non-Steam build: stock RPG Maker MV layout, nothing encrypted.
+ *   test      - RPG Maker playtest. Also plaintext, but changes more than this file.
+ *
+ * "test" is detected from argv because $modLoader.isInTestMode alters URL handling in the web
+ * VFS too. "steam" is detected from the presence of the encrypted System file rather than from
+ * argv, so a non-Steam copy is not required to be launched with a decryption key it lacks.
+ */
+var $ONELOADER_INSTALL_TYPE = (function () {
+    const fs = require("fs");
+    const path = require("path");
+    const base = path.dirname(process.mainModule.filename);
 
-    let LANGUAGE = "en";
+    if (window.nw.App.argv[0] === "test") return "test";
+    if (fs.existsSync(path.join(base, "data", "System.KEL"))) return "steam";
+    return "plaintext";
+})();
+
+/*
+ * Language folder that text mods are mounted into, read from the game's own
+ * Text_Language_Processor parameters so mods land where the game will look for them.
+ */
+var $ONELOADER_LANGUAGE = (function () {
+    const fs = require("fs");
+    const path = require("path");
+    const base = path.dirname(process.mainModule.filename);
+
+    let language = "en";
     try {
-        const fs = require("fs");
-        const js = fs.readFileSync("www/js/plugins.js", "utf8")
-        eval(js.replace("var $plugins", "window.___tmp_plugins"))
-        LANGUAGE = window.___tmp_plugins.filter(
+        const js = fs.readFileSync(path.join(base, "js", "plugins.js"), "utf8");
+        eval(js.replace("var $plugins", "window.___tmp_plugins"));
+        language = window.___tmp_plugins.filter(
             a => a.name.toLowerCase() === "text_language_processor"
         )[0].parameters["Default Language"];
     } catch (error) {
@@ -21,6 +42,18 @@ if (window.nw.App.argv[0] !== "test") {
     } finally {
         window.___tmp_plugins = undefined;
     }
+    return language;
+})();
+
+if ($ONELOADER_INSTALL_TYPE === "steam") {
+    console.log("Loading basic oneloader configuration.");
+    const MAX_MANIFEST_VERSION = 1;
+    const ID_BLACKLIST = ["gomori"];
+    const IMAGE_EXTENSION = "rpgmvp";
+    const EXTENSION_RULES = {
+        "png": { "encrypt": "rpgmaker", "target_extension": "rpgmvp", "raw": ["img/system/window.png", "img/system/loading.png"]  },
+        "ogg": { "encrypt": "rpgmaker", "target_extension": "rpgmvo" }
+    };
 
     const DATA_RULES = [
         {
@@ -50,7 +83,7 @@ if (window.nw.App.argv[0] !== "test") {
                 "yamld": { target: "HERO", delta: true, delta_method: "yaml", encrypt: true },
                 "hero": { target: "HERO", delta: false, encrypt: false }
             },
-            mountPoint: "languages/" + LANGUAGE
+            mountPoint: "languages/" + $ONELOADER_LANGUAGE
         },
         {
             jsonKeys: [
@@ -79,12 +112,14 @@ if (window.nw.App.argv[0] !== "test") {
     ];
 
     window.$ONELOADER_CONFIG = {
-        MAX_MANIFEST_VERSION, ID_BLACKLIST, EXTENSION_RULES, DATA_RULES
+        MAX_MANIFEST_VERSION, ID_BLACKLIST, EXTENSION_RULES, DATA_RULES, IMAGE_EXTENSION,
+        INSTALL_TYPE: $ONELOADER_INSTALL_TYPE
     };
 } else {
-    console.log("Loading playtest configuration");
+    console.log("Loading plaintext configuration");
     const MAX_MANIFEST_VERSION = 1;
     const ID_BLACKLIST = ["gomori"];
+    const IMAGE_EXTENSION = "png";
     const EXTENSION_RULES = {
         "png": { "encrypt": "rpgmaker", "target_extension": "png" },
         "ogg": { "encrypt": "rpgmaker", "target_extension": "ogg" }
@@ -118,7 +153,7 @@ if (window.nw.App.argv[0] !== "test") {
                 "yamld": { target: "yaml", delta: true, delta_method: "yaml", encrypt: true },
                 "hero": { target: "HERO", delta: false, encrypt: false } // Mods that ship encrypted files WILL fail. Don't do that. Not cool.
             },
-            mountPoint: "languages/en"
+            mountPoint: "languages/" + $ONELOADER_LANGUAGE
         },
         {
             jsonKeys: [
@@ -147,6 +182,7 @@ if (window.nw.App.argv[0] !== "test") {
     ];
 
     window.$ONELOADER_CONFIG = {
-        MAX_MANIFEST_VERSION, ID_BLACKLIST, EXTENSION_RULES, DATA_RULES
+        MAX_MANIFEST_VERSION, ID_BLACKLIST, EXTENSION_RULES, DATA_RULES, IMAGE_EXTENSION,
+        INSTALL_TYPE: $ONELOADER_INSTALL_TYPE
     };
 }
