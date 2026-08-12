@@ -62,6 +62,31 @@ async function _start_game() {
 
     await $modLoader.$runScripts("pre_window_onload", {});
 
+    /*
+     * Boot diagnostics.
+     *
+     * When the game throws before Graphics has finished initializing, SceneManager hands the
+     * error to Graphics.printError, which itself throws ("Cannot read property 'getContext'
+     * of undefined" in _clearUpperCanvas) because the canvases do not exist yet. That
+     * secondary TypeError is what propagates out, so the original cause is lost. Record the
+     * real error, plus any script that fails to load, before that happens.
+     */
+    window.addEventListener("error", function (e) {
+        if (e.target && e.target.tagName === "SCRIPT") {
+            window._logLine("[SCRIPT LOAD FAILED] " + (e.target.src || e.target._url || "unknown"));
+        } else if (e.error) {
+            window._logLine("[UNCAUGHT] " + (e.error.stack || e.error));
+        }
+    }, true);
+
+    if (window.SceneManager && SceneManager.catchException) {
+        const _oneloader_catchException = SceneManager.catchException;
+        SceneManager.catchException = function (e) {
+            window._logLine("[REAL BOOT ERROR] " + ((e && e.stack) ? e.stack : e));
+            return _oneloader_catchException.call(this, e);
+        };
+    }
+
     if ($modLoader.isInTestMode) {
         $oneLoaderGui.setHt("Playtest: Giving the game time to load plugins.");
         $oneLoaderGui.setPbMax(5);
@@ -72,7 +97,12 @@ async function _start_game() {
             $oneLoaderGui.setPbCurr(i + 1);
         }
     }
-    window.onload();
+    try {
+        window.onload();
+    } catch (e) {
+        window._logLine("[GAME BOOT THREW] " + ((e && e.stack) ? e.stack : e));
+        throw e;
+    }
 
     $oneLoaderGui.container.style.opacity = 0;
 }
