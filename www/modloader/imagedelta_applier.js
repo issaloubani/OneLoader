@@ -31,6 +31,10 @@ async function __modloader_image_delta(knownMods) {
 
     const cache_base = path.join(base, '..', '.oneloader-image-cache');
 
+    // Pictures live under a different extension depending on how the game was distributed
+    // (rpgmvp when encrypted, png otherwise), so deltas have to target whichever is in use.
+    const imageTarget = i => i.replace(/\.png$/g, "." + $ONELOADER_CONFIG.IMAGE_EXTENSION);
+
     if (!native_fs.existsSync(cache_base)) {
         native_fs.mkdirSync(cache_base);
     }
@@ -86,7 +90,7 @@ async function __modloader_image_delta(knownMods) {
 
         if (deltas.length < 1) continue;
 
-        const image_data = _modloader_encryption.decryptAsset(await _vfs_resolve_file(image.replace(/\.png$/g, '.rpgmvp')));
+        const image_data = _modloader_encryption.decryptAsset(await _vfs_resolve_file(imageTarget(image)));
         
         job_id = `${job_id}+${shaDigest(image_data)}`;
         job_id = `${job_id}:${deltas.sort((a, b) => {return a.salt > b.salt?1:-1}).map(a => a.salt).join(":")}`;
@@ -163,8 +167,8 @@ async function __modloader_image_delta(knownMods) {
 
         $oneLoaderGui.inc();
 
-        let oDeep = _ensure_overlay_path($modLoader.overlayFS, image.replace(/\.png$/g, '.rpgmvp').toLowerCase());
-        let bruh = _overlay_fs_split_path(image.replace(/\.png$/g, '.rpgmvp').toLowerCase());
+        let oDeep = _ensure_overlay_path($modLoader.overlayFS, imageTarget(image).toLowerCase());
+        let bruh = _overlay_fs_split_path(imageTarget(image).toLowerCase());
         let lastFile = bruh[bruh.length - 1];
 
         oDeep[lastFile] = {
@@ -173,9 +177,9 @@ async function __modloader_image_delta(knownMods) {
                 type: "filesystem"
             },
             delta: false,
-            injectionPoint: image.replace(/\.png$/g, '.rpgmvp').toLowerCase(),
+            injectionPoint: imageTarget(image).toLowerCase(),
             mode: "rpgmaker",
-            ogName: path.basename(image.replace(/\.png$/g, '.rpgmvp'))
+            ogName: path.basename(imageTarget(image))
         };
     }
 }

@@ -7,10 +7,20 @@
     <meta name="viewport" content="user-scalable=no">
     <title>OMORI</title>
     <script>
-        if (window.nw.App.argv.length < 1) {
-            alert("OMORI must be launched directly from Steam.");
-            process.exit(0);
-        }
+        // Only the Steam build needs the launch argument: it carries the asset decryption
+        // key. Non-Steam builds ship plaintext assets and are launched without arguments,
+        // so gating them here would make the game unstartable.
+        (function () {
+            var fs = require('fs');
+            var path = require('path');
+            var base = path.dirname(process.mainModule.filename);
+            var isSteamBuild = fs.existsSync(path.join(base, "data", "System.KEL"));
+
+            if (isSteamBuild && window.nw.App.argv.length < 1) {
+                alert("OMORI must be launched directly from Steam.");
+                process.exit(0);
+            }
+        })();
     </script>
 
     <script src="modloader/lib/fast-json-patch.min.js"></script>

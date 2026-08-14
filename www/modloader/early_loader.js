@@ -77,10 +77,18 @@
     /* Install the argv handler and shadow the true argv object to allow the base game to work normally */ {
         let key = window.nw.App.argv[0];
         $modLoader.realArgv = window.nw.App.argv;
+        /*
+         * A non-Steam copy is launched with no arguments at all, so there is no key to keep.
+         * Shadowing with [undefined] would still report a length of 1, and every caller of
+         * Utils.isOptionValid does `nw.App.argv[0].split('&')` once the length check passes -
+         * which throws before Graphics exists and takes the whole boot down. Hide an empty
+         * argv as an empty array instead.
+         */
+        let shadowedArgv = (key === undefined) ? [] : [key];
         window.nw.App = new Proxy(window.nw.App, {
             get(t, p, r) {
                 if (p === "argv") {
-                    return [key];
+                    return shadowedArgv;
                 } else {
                     return Reflect.get(...arguments);
                 }
